@@ -15,6 +15,11 @@ struct BeatItem: Identifiable, Hashable {
     /// Best-effort date to show in the list — prefer creation, fall back to modification.
     var displayDate: Date? { createdAt ?? modifiedAt }
 
+    // Non-optional sortable proxies for SwiftUI Table's KeyPathComparator.
+    var sortNumber: Int { number ?? Int.min }
+    var sortDate: Date { displayDate ?? .distantPast }
+    var sortDone: Int { done ? 1 : 0 }
+
     /// Numeric compact format: dd/mm/yy (no names, sortable when shown left-padded).
     var displayDateString: String {
         guard let d = displayDate else { return "" }
