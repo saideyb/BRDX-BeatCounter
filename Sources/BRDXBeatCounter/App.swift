@@ -29,6 +29,17 @@ struct BRDXBeatCounterApp: App {
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unifiedCompact)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("Sobre BRDX BeatCounter") {
+                    AboutWindow.show()
+                }
+            }
+            CommandGroup(replacing: .help) {
+                Button("Guia de uso") {
+                    AboutWindow.show()
+                }
+                .keyboardShortcut("?", modifiers: [.command])
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Abrir Pasta…") { store.pickFolder() }
                     .keyboardShortcut("o", modifiers: [.command])
