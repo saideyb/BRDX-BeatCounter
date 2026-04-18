@@ -237,6 +237,16 @@ struct GhostButtonStyle: ButtonStyle {
 struct SidebarPane: View {
     @EnvironmentObject var store: BeatStore
 
+    private var sortShortLabel: String {
+        switch store.sort {
+        case .numberDesc: return "Nº ↓"
+        case .numberAsc:  return "Nº ↑"
+        case .dateDesc:   return "Data ↓"
+        case .dateAsc:    return "Data ↑"
+        case .nameAsc:    return "A–Z"
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -245,12 +255,38 @@ struct SidebarPane: View {
                     .tracking(2)
                     .foregroundStyle(.secondary)
                 Spacer()
+                Menu {
+                    ForEach(BeatSort.allCases) { option in
+                        Button {
+                            store.sort = option
+                        } label: {
+                            if store.sort == option {
+                                Label(option.label, systemImage: "checkmark")
+                            } else {
+                                Text(option.label)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 10))
+                        Text(sortShortLabel)
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Ordenar lista")
+
                 Button { store.rescan() } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11))
                 }
                 .buttonStyle(.plain)
                 .help("Recarregar (⌘R)")
+                .padding(.leading, 4)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
@@ -309,6 +345,20 @@ struct BeatRow: View {
     @EnvironmentObject var store: BeatStore
     let idx: Int
 
+    private static let longDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .long
+        f.timeStyle = .short
+        f.locale = Locale(identifier: "pt_PT")
+        return f
+    }()
+
+    private func fullDate(for item: BeatItem) -> String {
+        guard let d = item.displayDate else { return "" }
+        let kind = item.createdAt != nil ? "criado" : "modificado"
+        return "\(kind): \(Self.longDateFormatter.string(from: d))"
+    }
+
     var body: some View {
         let item = store.items[idx]
         let isActive = idx == store.activeIndex
@@ -330,6 +380,13 @@ struct BeatRow: View {
                 .strikethrough(item.done)
                 .lineLimit(1)
                 .truncationMode(.middle)
+
+            if !item.displayDateString.isEmpty {
+                Text(item.displayDateString)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .help(fullDate(for: item))
+            }
 
             if isLatest {
                 Text("ÚLTIMO")

@@ -9,6 +9,43 @@ struct BeatItem: Identifiable, Hashable {
     let number: Int?
     var done: Bool = false
     var isDirectory: Bool
+    var createdAt: Date?
+    var modifiedAt: Date?
+
+    /// Best-effort date to show in the list — prefer creation, fall back to modification.
+    var displayDate: Date? { createdAt ?? modifiedAt }
+
+    /// Numeric compact format: dd/mm/yy (no names, sortable when shown left-padded).
+    var displayDateString: String {
+        guard let d = displayDate else { return "" }
+        return BeatItem.formatter.string(from: d)
+    }
+
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "dd/MM/yy"
+        f.locale = Locale(identifier: "pt_PT")
+        return f
+    }()
+}
+
+enum BeatSort: String, CaseIterable, Identifiable {
+    case numberDesc = "numero_desc"
+    case numberAsc  = "numero_asc"
+    case dateDesc   = "data_desc"
+    case dateAsc    = "data_asc"
+    case nameAsc    = "nome"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .numberDesc: return "Nº — maior primeiro"
+        case .numberAsc:  return "Nº — menor primeiro"
+        case .dateDesc:   return "Data — mais recente"
+        case .dateAsc:    return "Data — mais antigo"
+        case .nameAsc:    return "Nome — A → Z"
+        }
+    }
 }
 
 @MainActor
@@ -17,12 +54,22 @@ final class BeatStore: ObservableObject {
     @Published var activeIndex: Int = -1
     @Published var folderURL: URL?
     @Published var filter: String = ""
+    @Published var sort: BeatSort = .numberDesc {
+        didSet { if oldValue != sort { applySort(); defaults.set(sort.rawValue, forKey: sortKey) } }
+    }
 
     private let defaults = UserDefaults.standard
     private let bookmarkKey = "brdx.folderBookmark"
     private let doneKey = "brdx.doneByFolder"
     private let activeKey = "brdx.activeByFolder"
     private let seenFoldersKey = "brdx.seenFolders"
+    private let sortKey = "brdx.sort"
+
+    init() {
+        if let raw = defaults.string(forKey: sortKey), let s = BeatSort(rawValue: raw) {
+            self.sort = s
+        }
+    }
 
     // MARK: - Derived
 
@@ -126,34 +173,26 @@ final class BeatStore: ObservableObject {
         }
         AppLog.info("rescan: scanning \(folder.path)")
         let fm = FileManager.default
+        let keys: [URLResourceKey] = [.isDirectoryKey, .creationDateKey, .contentModificationDateKey]
         let urls: [URL]
         do {
-            urls = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            urls = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
         } catch {
             AppLog.error("rescan: contentsOfDirectory failed — \(error.localizedDescription)")
             return
         }
 
         var newItems: [BeatItem] = urls.map { url in
-            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            let vals = try? url.resourceValues(forKeys: Set(keys))
             return BeatItem(
                 name: url.lastPathComponent,
                 url: url,
                 number: Self.extractNumber(url.lastPathComponent),
                 done: false,
-                isDirectory: isDir
+                isDirectory: vals?.isDirectory ?? false,
+                createdAt: vals?.creationDate,
+                modifiedAt: vals?.contentModificationDate
             )
-        }
-
-        // Sort descending by number so the most recent beat is always at the top
-        // of the list (visible without scrolling). Unnumbered items fall to the bottom.
-        newItems.sort { a, b in
-            switch (a.number, b.number) {
-            case let (x?, y?): return x > y
-            case (_?, nil): return true
-            case (nil, _?): return false
-            default: return a.name.localizedStandardCompare(b.name) == .orderedDescending
-            }
         }
 
         // First time we see this folder → everything that already exists counts as done.
@@ -174,6 +213,7 @@ final class BeatStore: ObservableObject {
             }
         }
         items = newItems
+        applySort()
         if isFirstScan { persistDone() }
 
         // Default: no active item → counter always shows "próximo beat" (max + 1) on launch.
@@ -185,6 +225,39 @@ final class BeatStore: ObservableObject {
 
     private func seenFolders() -> Set<String> {
         Set((defaults.array(forKey: seenFoldersKey) as? [String]) ?? [])
+    }
+
+    /// Re-sort `items` in place according to the current `sort` mode.
+    /// Unnumbered items are kept as a second group after numbered ones in number-based sorts.
+    private func applySort() {
+        let distantPast = Date.distantPast
+        let distantFuture = Date.distantFuture
+        switch sort {
+        case .numberDesc:
+            items.sort { a, b in
+                switch (a.number, b.number) {
+                case let (x?, y?): return x > y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return a.name.localizedStandardCompare(b.name) == .orderedDescending
+                }
+            }
+        case .numberAsc:
+            items.sort { a, b in
+                switch (a.number, b.number) {
+                case let (x?, y?): return x < y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return a.name.localizedStandardCompare(b.name) == .orderedAscending
+                }
+            }
+        case .dateDesc:
+            items.sort { ($0.displayDate ?? distantPast) > ($1.displayDate ?? distantPast) }
+        case .dateAsc:
+            items.sort { ($0.displayDate ?? distantFuture) < ($1.displayDate ?? distantFuture) }
+        case .nameAsc:
+            items.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
     }
 
     // MARK: - Bulk actions
