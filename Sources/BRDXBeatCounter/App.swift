@@ -5,6 +5,15 @@ import AppKit
 struct BRDXBeatCounterApp: App {
     @StateObject private var store = BeatStore()
 
+    init() {
+        installCrashHandlers()
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        AppLog.info("===== BRDX BeatCounter launched (v\(version) build \(build)) =====")
+        AppLog.info("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        AppLog.info("Log file: \(AppLog.logFileURL.path)")
+    }
+
     var body: some Scene {
         WindowGroup("BRDX BeatCounter") {
             ContentView()
@@ -31,6 +40,17 @@ struct BRDXBeatCounterApp: App {
                 Divider()
                 Button("Recarregar") { store.rescan() }
                     .keyboardShortcut("r", modifiers: [.command])
+            }
+            CommandMenu("Logs") {
+                Button("Mostrar log no Finder") {
+                    AppLog.info("User opened log file in Finder")
+                    AppLog.revealLogFileInFinder()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                Button("Copiar caminho do log") {
+                    AppLog.copyLogPathToClipboard()
+                    AppLog.info("User copied log path to clipboard")
+                }
             }
         }
     }

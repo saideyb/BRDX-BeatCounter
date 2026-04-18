@@ -56,6 +56,7 @@ final class BeatStore: ObservableObject {
     // MARK: - Folder picking
 
     func pickFolder() {
+        AppLog.info("pickFolder: opening NSOpenPanel")
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -63,35 +64,62 @@ final class BeatStore: ObservableObject {
         panel.title = "Escolher pasta de projetos"
         panel.prompt = "Abrir"
         if panel.runModal() == .OK, let url = panel.url {
+            AppLog.info("pickFolder: selected \(url.path)")
             folderURL = url
             saveBookmark(url)
             rescan()
+        } else {
+            AppLog.info("pickFolder: cancelled")
         }
     }
 
     func restoreLastFolder() {
-        guard let data = defaults.data(forKey: bookmarkKey) else { return }
+        guard let data = defaults.data(forKey: bookmarkKey) else {
+            AppLog.info("restoreLastFolder: no saved bookmark")
+            return
+        }
         var stale = false
-        if let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale) {
+        do {
+            let url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale)
+            if stale { AppLog.warn("restoreLastFolder: bookmark is stale") }
             if url.startAccessingSecurityScopedResource() {
+                AppLog.info("restoreLastFolder: restored \(url.path)")
                 folderURL = url
                 rescan()
+            } else {
+                AppLog.warn("restoreLastFolder: startAccessingSecurityScopedResource returned false for \(url.path)")
             }
+        } catch {
+            AppLog.error("restoreLastFolder: failed to resolve bookmark — \(error.localizedDescription)")
         }
     }
 
     private func saveBookmark(_ url: URL) {
-        if let data = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) {
+        do {
+            let data = try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
             defaults.set(data, forKey: bookmarkKey)
+            AppLog.info("saveBookmark: saved bookmark for \(url.path)")
+        } catch {
+            AppLog.error("saveBookmark: failed — \(error.localizedDescription)")
         }
     }
 
     // MARK: - Scanning
 
     func rescan() {
-        guard let folder = folderURL else { return }
+        guard let folder = folderURL else {
+            AppLog.warn("rescan: no folderURL set")
+            return
+        }
+        AppLog.info("rescan: scanning \(folder.path)")
         let fm = FileManager.default
-        guard let urls = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return }
+        let urls: [URL]
+        do {
+            urls = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        } catch {
+            AppLog.error("rescan: contentsOfDirectory failed — \(error.localizedDescription)")
+            return
+        }
 
         var newItems: [BeatItem] = urls.map { url in
             let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
@@ -132,6 +160,8 @@ final class BeatStore: ObservableObject {
         } else {
             activeIndex = -1
         }
+        let numbered = items.filter { $0.number != nil }.count
+        AppLog.info("rescan: loaded \(items.count) items (\(numbered) numbered), activeIndex=\(activeIndex), done=\(items.filter{$0.done}.count)")
     }
 
     // MARK: - Number extraction
@@ -180,12 +210,14 @@ final class BeatStore: ObservableObject {
     func toggleDone() {
         guard activeIndex >= 0 && activeIndex < items.count else { return }
         items[activeIndex].done.toggle()
+        AppLog.info("toggleDone: \(items[activeIndex].name) → done=\(items[activeIndex].done)")
         persistDone()
     }
 
     func toggleDone(at idx: Int) {
         guard idx >= 0 && idx < items.count else { return }
         items[idx].done.toggle()
+        AppLog.info("toggleDone[\(idx)]: \(items[idx].name) → done=\(items[idx].done)")
         persistDone()
     }
 
