@@ -10,7 +10,7 @@ struct MenuBarPopoverView: View {
 
     private var recentBeats: [BeatItem] {
         let numbered = store.items.filter { $0.number != nil }
-        return Array(numbered.sorted { ($0.number ?? 0) > ($1.number ?? 0) }.prefix(5))
+        return Array(numbered.sorted { ($0.number ?? 0) > ($1.number ?? 0) }.prefix(10))
     }
 
     var body: some View {
@@ -91,7 +91,7 @@ struct MenuBarPopoverView: View {
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("ÚLTIMOS 5")
+                Text("ÚLTIMOS 10")
                     .font(.system(size: 9, weight: .semibold))
                     .tracking(2)
                     .foregroundStyle(.tertiary)
