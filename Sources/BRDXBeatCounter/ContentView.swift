@@ -59,6 +59,11 @@ struct ContentView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        store.openProject(for: item)
+                    }
+                    .help("Duplo-clique para abrir em FL Studio")
                 }
 
                 TableColumn("Data", value: \.sortDate) { item in
@@ -105,12 +110,18 @@ struct ContentView: View {
             }
             .contextMenu(forSelectionType: BeatItem.ID.self) { ids in
                 if let id = ids.first, let item = store.items.first(where: { $0.id == id }) {
+                    Button("Abrir projeto") { store.openProject(for: item) }
                     Button("Mostrar no Finder") { store.revealInFinder(item.url) }
+                    Divider()
                     Button(item.done ? "Desmarcar" : "Marcar como feito") {
                         if let idx = store.items.firstIndex(where: { $0.id == id }) {
                             store.toggleDone(at: idx)
                         }
                     }
+                }
+            } primaryAction: { ids in
+                if let id = ids.first, let item = store.items.first(where: { $0.id == id }) {
+                    store.openProject(for: item)
                 }
             }
 

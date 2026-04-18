@@ -362,6 +362,48 @@ final class BeatStore: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    /// Open the project associated with a beat item. Handles three cases:
+    ///  - item is itself an .flp (or other DAW) file → open it directly
+    ///  - item is a folder → search shallow inside for an .flp and open it
+    ///  - otherwise → open the item in its default handler
+    func openProject(for item: BeatItem) {
+        let ws = NSWorkspace.shared
+        let daw: Set<String> = ["flp", "als", "logicx", "ptx", "rpp", "song", "cpr"]
+        let ext = item.url.pathExtension.lowercased()
+
+        if daw.contains(ext) {
+            AppLog.info("openProject: opening DAW file \(item.url.path)")
+            ws.open(item.url)
+            return
+        }
+
+        if item.isDirectory {
+            if let contents = try? FileManager.default.contentsOfDirectory(
+                at: item.url, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]
+            ) {
+                // Prefer .flp, then any DAW ext, picking the most recently modified.
+                let candidates = contents
+                    .filter { daw.contains($0.pathExtension.lowercased()) }
+                    .sorted { a, b in
+                        let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                        let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                        return da > db
+                    }
+                if let flp = candidates.first(where: { $0.pathExtension.lowercased() == "flp" }) ?? candidates.first {
+                    AppLog.info("openProject: opening \(flp.lastPathComponent) inside \(item.name)")
+                    ws.open(flp)
+                    return
+                }
+            }
+            AppLog.info("openProject: no DAW project inside \(item.name), opening folder")
+            ws.open(item.url)
+            return
+        }
+
+        AppLog.info("openProject: opening \(item.url.path) with default handler")
+        ws.open(item.url)
+    }
+
     // MARK: - Persistence helpers
 
     private func folderKey() -> String { folderURL?.path ?? "none" }

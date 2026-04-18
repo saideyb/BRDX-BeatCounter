@@ -4,7 +4,9 @@ import Carbon.HIToolbox
 
 @main
 struct BRDXBeatCounterApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var store = BeatStore()
+    @StateObject private var prefs = Preferences.shared
     @State private var globalHotKey: GlobalHotKey?
 
     init() {
@@ -17,13 +19,15 @@ struct BRDXBeatCounterApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("BRDX BeatCounter") {
+        WindowGroup("BRDX BeatCounter", id: "main") {
             ContentView()
                 .environmentObject(store)
+                .environmentObject(prefs)
                 .frame(minWidth: 900, minHeight: 560)
                 .onAppear {
                     store.restoreLastFolder()
                     registerGlobalHotKey()
+                    installStatusBar()
                 }
         }
         .windowStyle(.titleBar)
@@ -44,10 +48,20 @@ struct BRDXBeatCounterApp: App {
                 Button("Abrir Pasta…") { store.pickFolder() }
                     .keyboardShortcut("o", modifiers: [.command])
             }
+            CommandGroup(after: .appSettings) {
+                Button("Preferências…") { PreferencesWindow.show() }
+                    .keyboardShortcut(",", modifiers: [.command])
+            }
             CommandMenu("Beats") {
                 Button("Copiar próximo número") { store.copyNextNumberToClipboard() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                 Text("Atalho global: ⌃⌥⌘N")
+                Divider()
+                Button("Abrir projeto do beat atual") {
+                    if let item = store.activeItem { store.openProject(for: item) }
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(store.activeItem == nil)
                 Divider()
                 Button("Próximo") { store.move(1) }
                     .keyboardShortcut(.rightArrow, modifiers: [])
@@ -92,5 +106,11 @@ struct BRDXBeatCounterApp: App {
         if globalHotKey != nil {
             AppLog.info("Global hotkey ⌃⌥⌘N registered")
         }
+    }
+
+    private func installStatusBar() {
+        guard appDelegate.statusBar == nil else { return }
+        appDelegate.statusBar = StatusBarController(store: store)
+        AppLog.info("StatusBarController installed")
     }
 }
