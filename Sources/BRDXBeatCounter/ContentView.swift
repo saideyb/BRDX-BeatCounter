@@ -91,10 +91,25 @@ struct CounterPane: View {
                 .minimumScaleFactor(0.5)
 
             HStack(spacing: 22) {
-                StatChip(label: "feitos", value: "\(store.doneCount)")
-                StatChip(label: "total", value: "\(store.total)")
-                StatChip(label: "próximo", value: String(format: "%03d", store.suggestedNextNumber))
+                if let last = store.lastExistingNumber {
+                    StatChip(label: "último", value: String(format: "%03d", last))
+                }
+                StatChip(label: "próximo", value: store.formattedNextNumber, highlight: true)
+                StatChip(label: "feitos", value: "\(store.doneCount)/\(store.total)")
             }
+
+            Button {
+                store.copyNextNumberToClipboard()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.on.clipboard")
+                    Text("Copiar próximo  ")
+                    Text(store.formattedNextNumber)
+                        .fontWeight(.bold).monospacedDigit()
+                }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .help("Copia o próximo número para a clipboard. Atalho global: ⌃⌥⌘N")
 
             HStack(spacing: 10) {
                 Button { store.move(-1) } label: {
@@ -166,12 +181,36 @@ struct CounterPane: View {
 struct StatChip: View {
     let label: String
     let value: String
+    var highlight: Bool = false
     var body: some View {
         HStack(spacing: 6) {
             Text(label).foregroundStyle(.secondary)
-            Text(value).fontWeight(.semibold).monospacedDigit()
+            Text(value)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .foregroundStyle(highlight ? Color(red: 1.0, green: 0.31, blue: 0.17) : .primary)
         }
         .font(.system(size: 13))
+    }
+}
+
+struct PrimaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(LinearGradient(
+                        colors: [Color(red: 1.0, green: 0.31, blue: 0.17),
+                                 Color(red: 1.0, green: 0.45, blue: 0.25)],
+                        startPoint: .top, endPoint: .bottom
+                    ))
+                    .opacity(configuration.isPressed ? 0.85 : 1)
+            )
+            .foregroundStyle(Color(red: 0.1, green: 0.04, blue: 0.02))
+            .shadow(color: Color(red: 1.0, green: 0.31, blue: 0.17).opacity(0.3), radius: 8, y: 2)
     }
 }
 
@@ -273,12 +312,13 @@ struct BeatRow: View {
     var body: some View {
         let item = store.items[idx]
         let isActive = idx == store.activeIndex
+        let isLatest = item.number != nil && item.number == store.lastExistingNumber
 
         HStack(spacing: 10) {
-            Text(item.number != nil ? String(format: "%02d", item.number!) : "·")
+            Text(item.number != nil ? String(format: "%03d", item.number!) : "·")
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundStyle(isActive ? Color(red: 1.0, green: 0.31, blue: 0.17) : .secondary)
-                .frame(width: 32, alignment: .trailing)
+                .foregroundStyle(isLatest ? Color(red: 1.0, green: 0.31, blue: 0.17) : (isActive ? Color(red: 1.0, green: 0.31, blue: 0.17) : .secondary))
+                .frame(width: 38, alignment: .trailing)
 
             Image(systemName: item.isDirectory ? "folder.fill" : "doc")
                 .font(.system(size: 11))
@@ -290,6 +330,17 @@ struct BeatRow: View {
                 .strikethrough(item.done)
                 .lineLimit(1)
                 .truncationMode(.middle)
+
+            if isLatest {
+                Text("ÚLTIMO")
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Color(red: 1.0, green: 0.31, blue: 0.17).opacity(0.18))
+                    .foregroundStyle(Color(red: 1.0, green: 0.45, blue: 0.25))
+                    .cornerRadius(3)
+            }
 
             Spacer(minLength: 4)
 

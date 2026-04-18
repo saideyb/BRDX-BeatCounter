@@ -41,6 +41,18 @@ final class BeatStore: ObservableObject {
         return (nums.max() ?? 0) + 1
     }
 
+    /// Highest existing numbered beat (the "último") or nil if none numbered.
+    var lastExistingNumber: Int? {
+        items.compactMap { $0.number }.max()
+    }
+
+    /// Zero-padded string of the next number. Padding matches the width used
+    /// by existing files (e.g. "0116" → width 4; default 4).
+    var formattedNextNumber: String {
+        let width = max(4, String(lastExistingNumber ?? 0).count)
+        return String(format: "%0\(width)d", suggestedNextNumber)
+    }
+
     /// Number to display in the big counter: active item's number if present, else suggested next
     var displayNumber: Int? {
         if let n = activeItem?.number { return n }
@@ -133,12 +145,14 @@ final class BeatStore: ObservableObject {
             )
         }
 
+        // Sort descending by number so the most recent beat is always at the top
+        // of the list (visible without scrolling). Unnumbered items fall to the bottom.
         newItems.sort { a, b in
             switch (a.number, b.number) {
-            case let (x?, y?): return x < y
+            case let (x?, y?): return x > y
             case (_?, nil): return true
             case (nil, _?): return false
-            default: return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            default: return a.name.localizedStandardCompare(b.name) == .orderedDescending
             }
         }
 
@@ -185,6 +199,17 @@ final class BeatStore: ObservableObject {
         for i in items.indices { items[i].done = false }
         AppLog.info("unmarkAllDone: \(items.count) items")
         persistDone()
+    }
+
+    /// Copy the next beat number to the system pasteboard and show a toast.
+    /// Designed to be called from a global hotkey while the user is in their DAW.
+    func copyNextNumberToClipboard() {
+        let text = formattedNextNumber
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        AppLog.info("copyNextNumberToClipboard: \(text)")
+        Toast.show(title: "Próximo beat copiado", subtitle: text)
     }
 
     // MARK: - Number extraction

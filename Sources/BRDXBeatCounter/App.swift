@@ -1,9 +1,11 @@
 import SwiftUI
 import AppKit
+import Carbon.HIToolbox
 
 @main
 struct BRDXBeatCounterApp: App {
     @StateObject private var store = BeatStore()
+    @State private var globalHotKey: GlobalHotKey?
 
     init() {
         installCrashHandlers()
@@ -19,7 +21,10 @@ struct BRDXBeatCounterApp: App {
             ContentView()
                 .environmentObject(store)
                 .frame(minWidth: 900, minHeight: 560)
-                .onAppear { store.restoreLastFolder() }
+                .onAppear {
+                    store.restoreLastFolder()
+                    registerGlobalHotKey()
+                }
         }
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unifiedCompact)
@@ -29,6 +34,10 @@ struct BRDXBeatCounterApp: App {
                     .keyboardShortcut("o", modifiers: [.command])
             }
             CommandMenu("Beats") {
+                Button("Copiar próximo número") { store.copyNextNumberToClipboard() }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                Text("Atalho global: ⌃⌥⌘N")
+                Divider()
                 Button("Próximo") { store.move(1) }
                     .keyboardShortcut(.rightArrow, modifiers: [])
                 Button("Anterior") { store.move(-1) }
@@ -57,6 +66,20 @@ struct BRDXBeatCounterApp: App {
                     AppLog.info("User copied log path to clipboard")
                 }
             }
+        }
+    }
+
+    /// Register the system-wide shortcut ⌃⌥⌘N that copies the next beat number
+    /// to the clipboard even when another app (e.g. FL Studio) is in the foreground.
+    private func registerGlobalHotKey() {
+        guard globalHotKey == nil else { return }
+        let keyCode = UInt32(kVK_ANSI_N)
+        let modifiers: UInt32 = UInt32(cmdKey | optionKey | controlKey)
+        globalHotKey = GlobalHotKey(keyCode: keyCode, modifiers: modifiers) { [weak store] in
+            store?.copyNextNumberToClipboard()
+        }
+        if globalHotKey != nil {
+            AppLog.info("Global hotkey ⌃⌥⌘N registered")
         }
     }
 }
