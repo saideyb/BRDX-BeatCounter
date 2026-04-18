@@ -33,6 +33,12 @@ struct ContentView: View {
                 }
                 .help("Marcar beat atual (⏎)")
                 .disabled(store.activeItem == nil)
+
+                Button { store.markAllDone() } label: {
+                    Label("Todos", systemImage: "checkmark.circle.fill")
+                }
+                .help("Marcar todos como feitos (⌘⇧D)")
+                .disabled(store.items.isEmpty)
             }
         }
     }
@@ -85,9 +91,9 @@ struct CounterPane: View {
                 .minimumScaleFactor(0.5)
 
             HStack(spacing: 22) {
-                StatChip(label: "total", value: "\(store.total)")
                 StatChip(label: "feitos", value: "\(store.doneCount)")
-                StatChip(label: "restantes", value: "\(store.remaining)")
+                StatChip(label: "total", value: "\(store.total)")
+                StatChip(label: "próximo", value: String(format: "%03d", store.suggestedNextNumber))
             }
 
             HStack(spacing: 10) {
@@ -145,13 +151,13 @@ struct CounterPane: View {
     }
 
     private var displayText: String {
-        if let n = store.displayNumber { return String(format: "%02d", n) }
+        if let n = store.displayNumber { return String(format: "%03d", n) }
         return "—"
     }
 
     private var statusLabel: String {
         guard let item = store.activeItem else {
-            return store.total == 0 ? "próximo beat" : "próximo beat livre"
+            return store.total == 0 ? "primeiro beat" : "próximo beat a fazer"
         }
         return item.done ? "beat concluído" : "beat atual"
     }

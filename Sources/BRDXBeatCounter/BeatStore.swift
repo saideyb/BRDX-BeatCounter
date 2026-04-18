@@ -22,6 +22,7 @@ final class BeatStore: ObservableObject {
     private let bookmarkKey = "brdx.folderBookmark"
     private let doneKey = "brdx.doneByFolder"
     private let activeKey = "brdx.activeByFolder"
+    private let seenFoldersKey = "brdx.seenFolders"
 
     // MARK: - Derived
 
@@ -141,27 +142,49 @@ final class BeatStore: ObservableObject {
             }
         }
 
-        // Restore done + active
-        let doneStore = doneStoreForCurrent()
-        for i in newItems.indices {
-            if doneStore.contains(newItems[i].url.lastPathComponent) {
-                newItems[i].done = true
+        // First time we see this folder → everything that already exists counts as done.
+        let key = folderKey()
+        var seen = seenFolders()
+        let isFirstScan = !seen.contains(key)
+        if isFirstScan {
+            for i in newItems.indices { newItems[i].done = true }
+            seen.insert(key)
+            defaults.set(Array(seen), forKey: seenFoldersKey)
+            AppLog.info("rescan: first scan of this folder — marking all \(newItems.count) items as done")
+        } else {
+            let doneStore = doneStoreForCurrent()
+            for i in newItems.indices {
+                if doneStore.contains(newItems[i].url.lastPathComponent) {
+                    newItems[i].done = true
+                }
             }
         }
         items = newItems
+        if isFirstScan { persistDone() }
 
-        if let savedName = activeByFolder()[folderKey()],
-           let idx = items.firstIndex(where: { $0.url.lastPathComponent == savedName }) {
-            activeIndex = idx
-        } else if let firstUndone = items.firstIndex(where: { !$0.done }) {
-            activeIndex = firstUndone
-        } else if !items.isEmpty {
-            activeIndex = 0
-        } else {
-            activeIndex = -1
-        }
+        // Default: no active item → counter always shows "próximo beat" (max + 1) on launch.
+        // User can click an item to inspect it during the session.
+        activeIndex = -1
         let numbered = items.filter { $0.number != nil }.count
         AppLog.info("rescan: loaded \(items.count) items (\(numbered) numbered), activeIndex=\(activeIndex), done=\(items.filter{$0.done}.count)")
+    }
+
+    private func seenFolders() -> Set<String> {
+        Set((defaults.array(forKey: seenFoldersKey) as? [String]) ?? [])
+    }
+
+    // MARK: - Bulk actions
+
+    func markAllDone() {
+        for i in items.indices { items[i].done = true }
+        AppLog.info("markAllDone: \(items.count) items")
+        persistDone()
+    }
+
+    func unmarkAllDone() {
+        for i in items.indices { items[i].done = false }
+        AppLog.info("unmarkAllDone: \(items.count) items")
+        persistDone()
     }
 
     // MARK: - Number extraction

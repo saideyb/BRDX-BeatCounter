@@ -38,6 +38,11 @@ struct BRDXBeatCounterApp: App {
                 Button("Próximo por fazer") { store.jumpNextUndone() }
                     .keyboardShortcut(.space, modifiers: [])
                 Divider()
+                Button("Marcar todos como feitos") { store.markAllDone() }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Desmarcar todos") { store.unmarkAllDone() }
+                    .keyboardShortcut("u", modifiers: [.command, .shift])
+                Divider()
                 Button("Recarregar") { store.rescan() }
                     .keyboardShortcut("r", modifiers: [.command])
             }
