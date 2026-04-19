@@ -70,10 +70,18 @@ final class BeatStore: ObservableObject {
     private let seenFoldersKey = "brdx.seenFolders"
     private let sortKey = "brdx.sort"
 
+    private var folderMonitor: DispatchSourceFileSystemObject?
+    private var folderMonitorFD: Int32 = -1
+    private var rescanDebounce: DispatchWorkItem?
+
     init() {
         if let raw = defaults.string(forKey: sortKey), let s = BeatSort(rawValue: raw) {
             self.sort = s
         }
+    }
+
+    deinit {
+        folderMonitor?.cancel()
     }
 
     // MARK: - Derived
@@ -133,6 +141,7 @@ final class BeatStore: ObservableObject {
             folderURL = url
             saveBookmark(url)
             rescan()
+            startWatching(url)
         } else {
             AppLog.info("pickFolder: cancelled")
         }
@@ -151,6 +160,7 @@ final class BeatStore: ObservableObject {
                 AppLog.info("restoreLastFolder: restored \(url.path)")
                 folderURL = url
                 rescan()
+                startWatching(url)
             } else {
                 AppLog.warn("restoreLastFolder: startAccessingSecurityScopedResource returned false for \(url.path)")
             }
@@ -230,6 +240,57 @@ final class BeatStore: ObservableObject {
 
     private func seenFolders() -> Set<String> {
         Set((defaults.array(forKey: seenFoldersKey) as? [String]) ?? [])
+    }
+
+    // MARK: - Folder watching
+
+    /// Watches the chosen folder with a `DispatchSourceFileSystemObject` so new/edited
+    /// files show up without the user having to hit "Recarregar". FL Studio and similar
+    /// DAWs tend to write a temp file and rename it on save, which fires several events
+    /// in quick succession — a short debounce coalesces them into a single rescan.
+    private func startWatching(_ url: URL) {
+        stopWatching()
+        let fd = open(url.path, O_EVTONLY)
+        guard fd >= 0 else {
+            AppLog.warn("startWatching: open() failed for \(url.path) (errno=\(errno))")
+            return
+        }
+        folderMonitorFD = fd
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .extend, .rename, .delete, .attrib],
+            queue: .main
+        )
+        source.setEventHandler { [weak self] in
+            self?.scheduleRescan()
+        }
+        source.setCancelHandler { [weak self] in
+            guard let self else { return }
+            if self.folderMonitorFD >= 0 {
+                close(self.folderMonitorFD)
+                self.folderMonitorFD = -1
+            }
+        }
+        folderMonitor = source
+        source.resume()
+        AppLog.info("startWatching: monitoring \(url.path)")
+    }
+
+    private func stopWatching() {
+        folderMonitor?.cancel()
+        folderMonitor = nil
+        rescanDebounce?.cancel()
+        rescanDebounce = nil
+    }
+
+    private func scheduleRescan() {
+        rescanDebounce?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            AppLog.info("scheduleRescan: folder changed — rescanning")
+            self?.rescan()
+        }
+        rescanDebounce = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
     /// Re-sort `items` in place according to the current `sort` mode.
