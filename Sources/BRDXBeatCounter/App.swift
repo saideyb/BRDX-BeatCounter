@@ -6,8 +6,10 @@ import Carbon.HIToolbox
 struct BRDXBeatCounterApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var store = BeatStore()
+    @StateObject private var recStore = RecordingStore()
     @StateObject private var prefs = Preferences.shared
     @State private var globalHotKey: GlobalHotKey?
+    @State private var mode: AppMode = .beats
 
     init() {
         installCrashHandlers()
@@ -20,12 +22,14 @@ struct BRDXBeatCounterApp: App {
 
     var body: some Scene {
         WindowGroup("BRDX BeatCounter", id: "main") {
-            ContentView()
+            ContentView(mode: $mode)
                 .environmentObject(store)
+                .environmentObject(recStore)
                 .environmentObject(prefs)
                 .frame(minWidth: 900, minHeight: 560)
                 .onAppear {
                     store.restoreLastFolder()
+                    recStore.restoreLast()
                     registerGlobalHotKey()
                     installStatusBar()
                 }
@@ -45,8 +49,16 @@ struct BRDXBeatCounterApp: App {
                 .keyboardShortcut("?", modifiers: [.command])
             }
             CommandGroup(replacing: .newItem) {
-                Button("Abrir Pasta…") { store.pickFolder() }
+                Button("Abrir Pasta de Beats…") { store.pickFolder() }
                     .keyboardShortcut("o", modifiers: [.command])
+                Button("Abrir Pasta de Sons…") { recStore.pickRoot() }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+            }
+            CommandMenu("Vista") {
+                Button("Beats") { mode = .beats }
+                    .keyboardShortcut("1", modifiers: [.command])
+                Button("Sons") { mode = .sons }
+                    .keyboardShortcut("2", modifiers: [.command])
             }
             CommandGroup(after: .appSettings) {
                 Button("Preferências…") { PreferencesWindow.show() }

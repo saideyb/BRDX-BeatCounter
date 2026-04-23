@@ -1,8 +1,21 @@
 import SwiftUI
 import AppKit
 
+enum AppMode: String, CaseIterable, Identifiable {
+    case beats, sons
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .beats: return "BEATS"
+        case .sons:  return "SONS"
+        }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var store: BeatStore
+    @EnvironmentObject var recStore: RecordingStore
+    @Binding var mode: AppMode
 
     @State private var sortOrder: [KeyPathComparator<BeatItem>] = [
         KeyPathComparator(\.sortNumber, order: .reverse)
@@ -17,6 +30,59 @@ struct ContentView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            ModeSwitcher(mode: $mode)
+            Divider()
+
+            switch mode {
+            case .beats:    beatsBody
+            case .sons:     RecordingsView().environmentObject(recStore)
+            }
+        }
+        .background(Color(red: 0.04, green: 0.04, blue: 0.045))
+        .preferredColorScheme(.dark)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: 8) {
+                    LogoView().frame(width: 18, height: 18)
+                    Text("BRDX").fontWeight(.bold)
+                    Text(mode == .beats ? "BeatCounter" : "Sons").foregroundStyle(.secondary)
+                }
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                switch mode {
+                case .beats:
+                    Button { store.pickFolder() } label: {
+                        Label("Abrir Pasta", systemImage: "folder")
+                    }.help("Escolher pasta de projetos (⌘O)")
+
+                    Button { store.rescan() } label: {
+                        Label("Recarregar", systemImage: "arrow.clockwise")
+                    }.help("Recarregar (⌘R)")
+
+                    Button { store.markAllDone() } label: {
+                        Label("Marcar todos", systemImage: "checkmark.circle.fill")
+                    }
+                    .help("Marcar todos como feitos (⌘⇧D)")
+                    .disabled(store.items.isEmpty)
+
+                case .sons:
+                    Button { recStore.pickRoot() } label: {
+                        Label("Pasta de sons", systemImage: "folder.badge.waveform")
+                    }.help("Escolher pasta de gravações")
+
+                    Button { recStore.rescan() } label: {
+                        Label("Recarregar", systemImage: "arrow.clockwise")
+                    }.help("Recarregar (⌘R)")
+                }
+            }
+        }
+    }
+
+    // MARK: - Beats body (original content)
+
+    @ViewBuilder
+    private var beatsBody: some View {
         VStack(spacing: 0) {
             CounterStrip()
                 .frame(height: 150)
@@ -127,34 +193,6 @@ struct ContentView: View {
 
             FooterBar()
         }
-        .background(Color(red: 0.04, green: 0.04, blue: 0.045))
-        .preferredColorScheme(.dark)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                HStack(spacing: 8) {
-                    LogoView().frame(width: 18, height: 18)
-                    Text("BRDX").fontWeight(.bold)
-                    Text("BeatCounter").foregroundStyle(.secondary)
-                }
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button { store.pickFolder() } label: {
-                    Label("Abrir Pasta", systemImage: "folder")
-                }
-                .help("Escolher pasta de projetos (⌘O)")
-
-                Button { store.rescan() } label: {
-                    Label("Recarregar", systemImage: "arrow.clockwise")
-                }
-                .help("Recarregar (⌘R)")
-
-                Button { store.markAllDone() } label: {
-                    Label("Marcar todos", systemImage: "checkmark.circle.fill")
-                }
-                .help("Marcar todos como feitos (⌘⇧D)")
-                .disabled(store.items.isEmpty)
-            }
-        }
     }
 
     private func isLatest(_ item: BeatItem) -> Bool {
@@ -173,6 +211,43 @@ struct ContentView: View {
         guard let d = item.displayDate else { return "" }
         let kind = item.createdAt != nil ? "criado" : "modificado"
         return "\(kind): \(Self.longDateFormatter.string(from: d))"
+    }
+}
+
+// MARK: - Mode switcher
+
+struct ModeSwitcher: View {
+    @Binding var mode: AppMode
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppMode.allCases) { m in
+                Button {
+                    mode = m
+                } label: {
+                    Text(m.label)
+                        .font(.system(size: 11, weight: .bold))
+                        .tracking(2)
+                        .foregroundStyle(mode == m ? .primary : .secondary)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 11)
+                        .overlay(
+                            Rectangle()
+                                .frame(height: 2)
+                                .foregroundStyle(mode == m
+                                    ? Color(red: 1.0, green: 0.31, blue: 0.17)
+                                    : Color.clear),
+                            alignment: .bottom
+                        )
+                }
+                .buttonStyle(.plain)
+                .background(
+                    Rectangle()
+                        .fill(mode == m ? Color.white.opacity(0.04) : Color.clear)
+                )
+            }
+            Spacer()
+        }
+        .background(Color.black.opacity(0.2))
     }
 }
 
